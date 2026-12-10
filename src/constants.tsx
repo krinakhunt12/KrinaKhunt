@@ -91,6 +91,16 @@ export const PROJECTS: Project[] = [
     liveUrl: "https://document-converter-pi.vercel.app",
     githubUrl: "https://github.com/krinakhunt12/Document-Converter.git"
   },
+  {
+    id: 10,
+    title: "Sukhayu Clinic",
+    description: "Sukhayu Clinic is a modern, responsive frontend design for a multi-specialty healthcare clinic in Ahmedabad. It showcases eight medical departments, doctor profiles, an appointment booking interface, health camps, patient resources, and a health blog—crafted with Next.js and Tailwind CSS with a clean, accessible, SEO-friendly layout.",
+    image: "./Projects/sukhayu.png",
+    tech: ["Next.js", "TypeScript", "Tailwind CSS"],
+    category: "frontend",
+    liveUrl: "https://sukhayu-clinic.vercel.app/",
+    githubUrl: "https://github.com/krinakhunt12"
+  },
 ];
 
 export const SKILLS: Skill[] = [

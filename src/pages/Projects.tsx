@@ -10,7 +10,7 @@ const Projects: React.FC = () => {
       <SEO 
         title="Portfolio Showcase" 
         description="Explore a collection of premium web applications, secure FastAPI suites, e-commerce platforms, and advanced agricultural AI projects designed by Krina Khunt." 
-        keywords="Krina Khunt portfolio, LeafGuard project, plant disease detection AI, Nova Converter, Aurelia Luxe, premium React e-commerce, AI/ML web portfolio, full stack project showcase"
+        keywords="Krina Khunt portfolio, LeafGuard project, plant disease detection AI, Nova Converter, Aurelia Luxe, Sukhayu Clinic healthcare website, premium React e-commerce, AI/ML web portfolio, full stack project showcase"
         schemaType="projects"
       />
       <div className="py-8 md:py-12 px-6">
