@@ -1,8 +1,10 @@
-// The Worker's entry point: the OpenNext app, plus statistics, the form check, redirects and image caching.
+// The Worker's entry point: the OpenNext app, plus statistics, the contact form, redirects and image caching.
 import app from './.open-next/worker.js';
-import { contactCheck, track } from './worker/api.js';
+import { track } from './worker/api.js';
+import { contact } from './worker/contact.ts';
 import { admin } from './worker/dashboard.js';
-import { isThemed, themedAsset, themedPage } from './worker/theme.js';
+import { stats } from './worker/stats.js';
+import { currentTheme, isThemed, themedAsset, themedPage } from './worker/theme.js';
 
 export { SiteStats } from './worker/stats.js';
 
@@ -21,7 +23,12 @@ const worker = {
     }
 
     if (url.pathname === '/api/track') return track(request, env, ctx);
-    if (url.pathname === '/api/contact-check') return contactCheck(request, env, ctx);
+    if (url.pathname === '/api/contact') {
+      return contact(request, env, ctx, {
+        palette: () => currentTheme(env),
+        blocked: () => stats(env).record({ kind: 'event', name: 'Blocked by Turnstile' }),
+      });
+    }
     if (url.pathname === '/stats') return Response.redirect(`${url.origin}/admin${url.search}`, 302);
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(request, env, ctx);
     if (isThemed(url.pathname)) return themedAsset(request, env);

@@ -9,15 +9,16 @@ npm run build    # build the Cloudflare Worker
 npm run preview  # build and run it locally in Cloudflare's runtime
 npm run deploy   # publish the last build
 npm run lint
+npm run typecheck
+npm test         # contact endpoint, with Turnstile and email mocked
 ```
 
 Content lives in `src/constants.ts`; articles are in `src/data/posts.ts` and the skills table in `src/data/elements.ts`.
 
 ## Contact form
 
-Copy `.env.example` to `.env.local` for local use. On Cloudflare, add `NEXT_PUBLIC_WEB3FORMS_KEY` as a **build** variable
-(Worker → Settings → Build), because its value is written into the site when it is built.
-The form always sends through Web3Forms. Without the variable, the build uses the key in `next.config.ts`. Get a key at https://web3forms.com.
+The form posts to `/api/contact`. The Worker verifies Turnstile and emails the message through Cloudflare Email
+Routing. Setup, secrets and local testing are in [EMAIL-SETUP.md](EMAIL-SETUP.md).
 
 ## Admin (`/admin`): statistics and site colour
 
@@ -31,16 +32,6 @@ npx wrangler secret put ADMIN_PASSWORD
 ```
 
 A sign-in lasts 8 hours. Five wrong passwords lock that address out for 15 minutes.
-
-## Turnstile on the contact form
-
-1. Cloudflare dashboard → Turnstile → Add widget, for `krinakhunt.in`, mode "Managed".
-2. Add the **site key** as the build variable `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
-3. Add the **secret key** to the Worker: `npx wrangler secret put TURNSTILE_SECRET_KEY`.
-
-Set both or neither: with only the site key, the form refuses to send. Optionally also set a `WEB3FORMS_KEY` secret
-and remove `NEXT_PUBLIC_WEB3FORMS_KEY`, so the access key is only handed out after the check.
-Web3Forms itself cannot verify Turnstile on the free plan, so someone who already has the key can still post to it directly.
 
 `npm run dev` skips statistics and Turnstile; use `npm run preview` to try them.
 

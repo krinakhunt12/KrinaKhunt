@@ -1,11 +1,6 @@
 import type { NextConfig } from 'next';
 import turnstile from './src/data/turnstile.json';
 
-const contactApi = process.env.NEXT_PUBLIC_CONTACT_API ?? process.env.VITE_CONTACT_API ?? 'https://api.web3forms.com/submit';
-// Web3Forms access keys are public (every visitor's browser receives it), so one is kept here for builds with no variable set.
-// `||`, so a variable left empty does not hide the next one
-const contactKey = process.env.NEXT_PUBLIC_WEB3FORMS_KEY || process.env.NEXT_PUBLIC_CONTACT_KEY || process.env.VITE_CONTACT_KEY || '112b1da6-49a6-4044-a28e-3eb7613f57fe';
-
 // Datadog receives browser data at browser-intake-<site>, with every dot but the last written as a dash.
 const ddSite = (process.env.NEXT_PUBLIC_DATADOG_SITE || 'datadoghq.com').split('.');
 const ddSuffix = ddSite.pop();
@@ -19,7 +14,7 @@ const csp = [
   "img-src 'self' data: blob:",
   "font-src 'self'",
   'frame-src https://challenges.cloudflare.com',
-  `connect-src 'self' https://cloudflareinsights.com https://api.github.com ${new URL(contactApi).origin}${datadogIntake}`,
+  `connect-src 'self' https://cloudflareinsights.com https://api.github.com${datadogIntake}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -48,10 +43,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
-  // The VITE_* fallbacks keep the contact form working with existing hosting settings.
   env: {
-    NEXT_PUBLIC_CONTACT_API: contactApi,
-    NEXT_PUBLIC_CONTACT_KEY: contactKey,
     // A site key is public. It lives in a file so the admin panel can tell whether one is set.
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || turnstile.siteKey,
   },

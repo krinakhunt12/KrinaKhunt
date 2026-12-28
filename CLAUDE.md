@@ -9,14 +9,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 npm run dev       # next dev on :3000: pages only, no Worker
 npm run lint      # eslint .
-npx tsc --noEmit  # type check (covers .ts/.tsx only, not the Worker's .js)
+npm test          # node:test for the contact endpoint (tests/), Turnstile and email mocked
+npx tsc --noEmit  # type check (covers .ts/.tsx only, not the Worker's .js files)
 npm run build     # OpenNext build of the Cloudflare Worker (runs `npx next build` inside)
 npm run preview   # build, then run in Cloudflare's local runtime
 npm run deploy    # publish the last build
 npm run icons     # regenerate per-palette icons into public/
 ```
 
-There is no test suite. `build:cf` is an alias of `build`.
+`build:cf` is an alias of `build`.
 
 ## Architecture
 
@@ -25,7 +26,7 @@ krinakhunt.in is a Next.js App Router portfolio deployed to Cloudflare Workers t
 ### Two layers
 
 - **`src/`**: the Next.js app. Every page is prerendered and served from the static-assets incremental cache (`open-next.config.ts`), so there is no ISR or server storage for pages. There are no API routes under `src/app/` for runtime work.
-- **`worker.js` + `worker/`**: plain JavaScript wrapping the OpenNext handler. It owns everything dynamic: the `www`/http redirect, `/api/track`, `/api/contact-check`, the `/admin` panel, palette theming and `/_next/image` edge caching. State lives in one SQLite Durable Object, `SiteStats` (`worker/stats.js`).
+- **`worker.js` + `worker/`**: wraps the OpenNext handler; plain JavaScript, except the contact form (`contact.ts`, `email.ts`). It owns everything dynamic: the `www`/http redirect, `/api/track`, `/api/contact`, the `/admin` panel, palette theming and `/_next/image` edge caching. State lives in one SQLite Durable Object, `SiteStats` (`worker/stats.js`).
 
 `next dev` runs only the first layer. `track()` and Turnstile are switched off in development; anything touching the Worker needs `npm run preview`.
 
@@ -59,8 +60,8 @@ Response headers come from three places:
 ### Environment values
 
 - `NEXT_PUBLIC_*` values are baked in at build time (Cloudflare **build** variables; `.env.local` locally).
-- Worker secrets (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `TURNSTILE_SECRET_KEY`, `DATADOG_API_KEY`, optional `WEB3FORMS_KEY`) are read only in `worker/`. Never reference a secret under `src/`.
-- The Turnstile site key falls back to `src/data/turnstile.json`, and the Web3Forms key to a value in `next.config.ts`; both are public by design.
-- If the Worker has no Turnstile secret, `/api/contact-check` returns 503 and the form deliberately sends anyway. This differs from the README, which says the form refuses to send.
+- Worker secrets (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `TURNSTILE_SECRET_KEY`, `DESTINATION_EMAIL`, `DATADOG_API_KEY`) are read only in `worker/`; locally they go in `.dev.vars`, not `.env` (OpenNext copies `.env` into the bundle). Never reference a secret under `src/`.
+- The Turnstile site key falls back to `src/data/turnstile.json`; it is public by design.
+- `src/lib/contact.ts` holds the form rules used by both the page and the Worker. Without the Turnstile secret, `DESTINATION_EMAIL` or the email binding, `/api/contact` returns 503 and sends nothing.
 
-`MONITORING-SETUP.md` (Datadog, SonarQube) and `SEO-SETUP.md` (search consoles, AI bot rules) cover external setup.
+`EMAIL-SETUP.md` (contact form, Email Routing, Turnstile), `MONITORING-SETUP.md` (Datadog, SonarQube) and `SEO-SETUP.md` (search consoles, AI bot rules) cover external setup.
