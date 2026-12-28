@@ -41,7 +41,8 @@ export function CookieSettingsButton() {
 }
 
 export default function CookieConsent() {
-  // 'unknown' on the server, so the banner never flashes for people who already answered.
+  // 'unknown' on the server. The banner is in the HTML so that it paints with the page; for people who already
+  // answered, the script in layout.tsx hides it before that first paint.
   const choice = useSyncExternalStore(subscribe, read, () => 'unknown');
   const [reopened, setReopened] = useState(false);
 
@@ -51,12 +52,12 @@ export default function CookieConsent() {
     return () => window.removeEventListener(OPEN, open);
   }, []);
 
-  if (choice === 'unknown' || (choice && !reopened)) return null;
+  if (choice && choice !== 'unknown' && !reopened) return null;
 
   const answer = (value: 'all' | 'essential') => { save(value); setReopened(false); };
 
   return (
-    <div className="cookie" role="dialog" aria-label="Cookie choices">
+    <div className="cookie" data-reopened={reopened || undefined} role="dialog" aria-label="Cookie choices" data-nosnippet>
       <p className="max-w-2xl text-sm text-muted">
         <b className="text-ink">Cookies:</b> no ads. Visits and clicks are counted without cookies.{process.env.NEXT_PUBLIC_DATADOG_CLIENT_TOKEN ? ' If you accept, Datadog also records errors and page speed using a cookie.' : ''} One cookie stores this answer. If you accept, your browser also remembers your light or dark choice.
       </p>

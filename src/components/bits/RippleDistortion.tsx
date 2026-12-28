@@ -268,6 +268,8 @@ const RippleDistortion = ({
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     canvas.style.display = 'block';
+    // Unseen until the picture has arrived, so the image underneath never flashes to black.
+    canvas.style.opacity = '0';
     mount.appendChild(canvas);
 
     const imageTexture = new Texture(gl, {
@@ -286,6 +288,8 @@ const RippleDistortion = ({
       if (disposed) return;
       imageTexture.image = image;
       compositeUniforms.uTextureSize.value = [image.naturalWidth || 1, image.naturalHeight || 1];
+      canvas.style.opacity = '1';
+      wake();
     };
     image.src = src;
 
@@ -382,6 +386,7 @@ const RippleDistortion = ({
 
     const ro = new ResizeObserver(() => {
       resizePending = true;
+      wake();
     });
     ro.observe(mount);
     resize();
@@ -396,6 +401,7 @@ const RippleDistortion = ({
       wave.target = START_SCALE * Math.max(1, cfg.spread) * power;
       wave.size = Math.max(1, cfg.brushSize);
       wave.opacity = 1;
+      wake();
     };
 
     const localPoint = (clientX: number, clientY: number): [number, number] | null => {
@@ -442,7 +448,7 @@ const RippleDistortion = ({
         resizePending = false;
         resize();
       }
-      raf = requestAnimationFrame(loop);
+      raf = 0;
       const delta = previousTime ? Math.min(0.05, (now - previousTime) / 1000) : 0;
       previousTime = now;
       const cfg = configRef.current;
@@ -480,8 +486,14 @@ const RippleDistortion = ({
 
       renderer.render({ scene: waveMesh, target: displacementTarget, clear: true });
       renderer.render({ scene: compositeMesh });
+      // Still water needs no more frames until something disturbs it.
+      if (waves.some(wave => wave.opacity > 0)) wake();
     };
-    raf = requestAnimationFrame(loop);
+    function wake() {
+      if (raf || disposed) return;
+      raf = requestAnimationFrame(loop);
+    }
+    wake();
 
     return () => {
       disposed = true;
@@ -514,7 +526,7 @@ const RippleDistortion = ({
   return (
     <div
       ref={mountRef}
-      className={`relative w-full h-full overflow-hidden bg-black [&>canvas]:block [&>canvas]:w-full [&>canvas]:h-full ${className}`.trim()}
+      className={`relative w-full h-full overflow-hidden [&>canvas]:block [&>canvas]:w-full [&>canvas]:h-full ${className}`.trim()}
       style={style}
     />
   );

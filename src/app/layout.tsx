@@ -39,8 +39,8 @@ export const viewport: Viewport = {
   colorScheme: 'dark light',
 };
 
-// Runs before paint so the saved theme never flashes.
-const themeScript = `(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}if(t!=='light')t='dark';var r=document.documentElement;r.dataset.theme=t;r.style.colorScheme=t})()`;
+// Runs before paint so the saved theme, and an already answered cookie banner, never flash.
+const themeScript = `(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}if(t!=='light')t='dark';var r=document.documentElement;r.dataset.theme=t;r.style.colorScheme=t;if(/(^|; )cookie-consent=[^;]/.test(document.cookie))r.dataset.answered=''})()`;
 
 const identity = {
   '@context': 'https://schema.org',

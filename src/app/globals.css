@@ -391,3 +391,6 @@ html { scrollbar-width: auto; }
   .topic b { @apply text-3xl leading-tight; }
   .topic small { @apply text-xs opacity-70; }
 }
+
+/* Already answered: hidden before first paint, unless reopened from the footer. */
+html[data-answered] .cookie:not([data-reopened]) { display: none; }

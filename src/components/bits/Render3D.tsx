@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useNearViewport } from '../useNearViewport';
 
 /**
  * A studio-lit 3D render: a polished knot with a wire cage and a few satellites.
@@ -8,13 +9,15 @@ import { useEffect, useRef } from 'react';
  */
 export default function Render3D() {
   const host = useRef<HTMLDivElement>(null);
+  const near = useNearViewport(host, '100px');
 
   useEffect(() => {
+    if (!near) return;
     const node = host.current!;
     let dispose = () => {};
     let gone = false;
 
-    // three.js is only downloaded in the browser, after the page is readable.
+    // three.js is large, so it is downloaded only once this is about to be seen.
     Promise.all([import('three'), import('three/examples/jsm/environments/RoomEnvironment.js')]).then(([THREE, { RoomEnvironment }]) => {
       if (gone) return;
       let renderer: import('three').WebGLRenderer;
@@ -124,7 +127,7 @@ export default function Render3D() {
     });
 
     return () => { gone = true; dispose(); };
-  }, []);
+  }, [near]);
 
   return <div ref={host} className="render3d" aria-hidden="true" />;
 }

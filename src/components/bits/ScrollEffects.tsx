@@ -47,11 +47,11 @@ export default function ScrollEffects() {
     }, { rootMargin: '0px 0px -8% 0px' });
 
     const arm = () => {
-      document.querySelectorAll<HTMLElement>(TARGETS).forEach(element => {
-        if (seen.has(element) || element.closest('.tour')) return;
-        seen.add(element);
-        // Only hide what is still below the screen, so nothing visible blinks.
-        if (element.getBoundingClientRect().top < window.innerHeight * 0.92) return;
+      const fresh = [...document.querySelectorAll<HTMLElement>(TARGETS)].filter(element => !seen.has(element) && !element.closest('.tour'));
+      fresh.forEach(element => seen.add(element));
+      // Only hide what is still below the screen, so nothing visible blinks.
+      // Every position is read before anything is animated, so the page is laid out once and not once per element.
+      fresh.filter(element => element.getBoundingClientRect().top >= window.innerHeight * 0.92).forEach(element => {
         const animation = element.animate(RISE, { duration: 900, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
         animation.pause();
         waiting.set(element, animation);

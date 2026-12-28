@@ -3,6 +3,7 @@
 import Script from 'next/script';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { TURNSTILE_ACTION } from '@/lib/contact';
+import { useNearViewport } from './useNearViewport';
 
 type Api = { render: (el: HTMLElement, options: object) => string; remove: (id: string) => void };
 declare global { interface Window { turnstile?: Api } }
@@ -21,6 +22,8 @@ export default function Turnstile({ siteKey, onToken }: { siteKey: string; onTok
   const [ready, setReady] = useState(false);
   const [problem, setProblem] = useState('');
   const theme = useSyncExternalStore(watchTheme, readTheme, () => 'dark');
+  // It downloads over a megabyte, so not until the form is close.
+  const near = useNearViewport(box, '600px');
 
   useEffect(() => {
     const api = window.turnstile;
@@ -49,12 +52,13 @@ export default function Turnstile({ siteKey, onToken }: { siteKey: string; onTok
   return (
     <div>
       {/* next/script loads one copy however often this is mounted */}
-      <Script
-        src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-        strategy="lazyOnload"
-        onReady={() => setReady(true)}
-        onError={() => setProblem('The security check could not load. Check your connection or content blocker, then reload.')}
-      />
+      {near && (
+        <Script
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+          onReady={() => setReady(true)}
+          onError={() => setProblem('The security check could not load. Check your connection or content blocker, then reload.')}
+        />
+      )}
       <div ref={box} className="min-h-[65px]" />
       {problem && (
         <p role="alert" className="mt-2 text-sm text-muted">

@@ -3,7 +3,8 @@ import staticAssetsIncrementalCache from '@opennextjs/cloudflare/overrides/incre
 
 const config = {
   // Every page is built ahead of time and served as-is, so no cache storage is needed.
-  ...defineCloudflareConfig({ incrementalCache: staticAssetsIncrementalCache }),
+  // Cache interception answers with the built page without starting the Next.js server first.
+  ...defineCloudflareConfig({ incrementalCache: staticAssetsIncrementalCache, enableCacheInterception: true }),
   // `npm run build` runs OpenNext, so OpenNext must call Next directly rather than that script.
   buildCommand: 'npx next build',
 };
