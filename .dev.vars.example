@@ -1,17 +1,17 @@
-# Copy to .dev.vars for `npm run preview`. Placeholders only here; never commit real values.
+# Copy to .dev.vars for `npm run preview`. Demo values only here; never commit real ones.
 # In production add the secrets with `npx wrangler secret put NAME`.
 
 # Cloudflare Turnstile secret key. For local testing use Cloudflare's test secret 1x0000000000000000000000000000000AA
 # together with NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA at build time.
-TURNSTILE_SECRET_KEY=
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 
 # Where contact messages are delivered: a verified Email Routing destination address
-DESTINATION_EMAIL=
+DESTINATION_EMAIL=owner@example.com
 
 # The sender, and the origins the form may be posted from (comma separated). Locally, the preview address.
 FROM_EMAIL=contact@krinakhunt.in
 ALLOWED_ORIGIN=http://localhost:8787
 
-# /admin panel
-ADMIN_EMAIL=
-ADMIN_PASSWORD=
+# /admin panel. Choose your own password; never use the demo one on the live site.
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=demo-password-change-me
