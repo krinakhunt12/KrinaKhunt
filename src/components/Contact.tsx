@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { LIMITS, validateContact, type ContactErrors, type ContactField } from '@/lib/contact';
 import { SITE } from '@/lib/site';
 import { track } from '@/lib/track';
 import CopyEmail from './CopyEmail';
@@ -20,9 +21,16 @@ const LINKS = [
   { symbol: 'In', name: 'LinkedIn', value: 'in/krinakhunt', href: SITE.linkedin },
   { symbol: 'Gh', name: 'GitHub', value: 'krinakhunt12', href: SITE.github },
 ];
-const LIMIT = 5000;
-// Off under `next dev`, which has no Worker to verify the check.
+// Off under `next dev`, which has no Worker to verify the check or send the message.
 const SITE_KEY = process.env.NODE_ENV === 'development' ? '' : process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+// Must stay on this site's own origin: the Worker sends no CORS headers.
+const API = process.env.NEXT_PUBLIC_CONTACT_API_URL || '/api/contact';
+
+type Errors = ContactErrors & { topic?: string };
+type Reply = { ok?: boolean; error?: { message?: string; fields?: ContactErrors } };
+
+const Problem = ({ id, text }: { id: string; text?: string }) =>
+  text ? <span id={id} className="mt-1 block text-sm font-normal text-accent">⚠ {text}</span> : null;
 
 const Contact = () => {
   const [sending, setSending] = useState(false);
@@ -31,43 +39,59 @@ const Contact = () => {
   const [name, setName] = useState('');
   const [topic, setTopic] = useState('');
   const [length, setLength] = useState(0);
+  const [token, setToken] = useState('');
+  const [errors, setErrors] = useState<Errors>({});
+  const busy = useRef(false);
 
   const chosen = TOPICS.find(t => t.label === topic);
   const first = name.trim().split(/\s+/)[0];
+  const waiting = Boolean(SITE_KEY) && !token;
+
+  // What a screen reader needs to tie a field to its message.
+  const invalid = (field: keyof Errors) => ({ 'aria-invalid': Boolean(errors[field]), 'aria-describedby': errors[field] ? `${field}-error` : undefined });
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // A ref, because a second click can arrive before the button has been redrawn as disabled.
+    if (busy.current) return;
     const form = event.currentTarget;
-    const data = new FormData(form);
-    const token = data.get('cf-turnstile-response');
-    data.delete('cf-turnstile-response');
-    if (SITE_KEY && !token) {
+    const data = Object.fromEntries(new FormData(form)) as Partial<Record<ContactField | 'topic' | 'botcheck', string>>;
+    const found: Errors = { ...(!data.topic && { topic: 'Choose what it is about.' }), ...validateContact(data).errors };
+    setErrors(found);
+    const wrong = Object.keys(found)[0];
+    if (wrong) {
+      form.querySelector<HTMLElement>(`[name="${wrong}"]`)?.focus();
+      return;
+    }
+    if (waiting) {
       toast('Finish the security check, then send again');
       return;
     }
-    // Web3Forms lays the email out itself; the subject and sender name are what can be set.
-    data.append('subject', `${data.get('Topic')} from ${data.get('name')} · krinakhunt.in`);
-    data.append('from_name', `${data.get('name')} via krinakhunt.in`);
+
+    busy.current = true;
     setSending(true);
     try {
-      let key = process.env.NEXT_PUBLIC_CONTACT_KEY;
-      if (SITE_KEY) {
-        const res = await fetch('/api/contact-check', { method: 'POST', body: JSON.stringify({ token }) });
-        const check = await res.json();
-        // 503 means the Worker has no secret to check with. That is a setup gap, not a bot, so the message still goes.
-        if (!check.ok && res.status !== 503) throw new Error('not verified');
-        key = check.key || key;
+      const res = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, botcheck: Boolean(data.botcheck), token }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      const reply: Reply = await res.json().catch(() => ({}));
+      if (!res.ok || !reply.ok) {
+        if (reply.error?.fields) setErrors(reply.error.fields);
+        toast.error(reply.error?.message ?? `Message not sent. Please email ${EMAIL}`);
+        return;
       }
-      data.append('access_key', key!);
-      const res = await fetch(process.env.NEXT_PUBLIC_CONTACT_API!, { method: 'POST', body: data });
-      const json = await res.json();
-      if (!json.success) throw new Error('rejected');
-      toast.success('Message sent');
+      toast.success('Message sent. Thank you, I will reply by email.');
       track('event', 'Message sent');
       form.reset();
     } catch {
-      toast.error(`Message not sent. Please email ${EMAIL}`);
+      // No answer at all: the connection dropped or took too long.
+      toast.error(`No reply from the server, so the message may not have been sent. Check your connection, or email ${EMAIL}`);
     } finally {
+      busy.current = false;
+      setToken('');
       setAttempt(n => n + 1);
       setSending(false);
     }
@@ -95,7 +119,15 @@ const Contact = () => {
         <div className="mt-4"><CopyEmail email={EMAIL} /></div>
       </div>
 
-      <form onSubmit={submit} onReset={() => { setName(''); setTopic(''); setLength(0); }} className="panel overflow-hidden">
+      <form
+        noValidate
+        onSubmit={submit}
+        // Editing a field clears its message.
+        onChange={e => { const field = (e.target as unknown as HTMLInputElement).name as keyof Errors; if (errors[field]) setErrors(current => ({ ...current, [field]: undefined })); }}
+        onReset={() => { setName(''); setTopic(''); setLength(0); setErrors({}); }}
+        aria-busy={sending}
+        className="panel overflow-hidden"
+      >
         {/* The message as a reaction, filled in as the form is */}
         <p className="reaction" aria-hidden="true">
           <span data-on={Boolean(first)}>{first || 'You'}</span><i>+</i>
@@ -104,35 +136,40 @@ const Contact = () => {
         </p>
 
         <div className="space-y-5 p-6 md:p-8">
-          {/* Honeypot: people never see it, and web3forms drops anything that ticks it */}
+          {/* Honeypot: people never see it, and the Worker drops anything that ticks it */}
           <input type="checkbox" name="botcheck" className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
 
-          <fieldset>
+          <fieldset aria-describedby={errors.topic ? 'topic-error' : undefined}>
             <legend className="text-sm font-semibold">What is it about?</legend>
             <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {TOPICS.map(t => (
                 <label key={t.symbol} className="topic">
-                  <input type="radio" name="Topic" value={t.label} required className="sr-only" checked={topic === t.label} onChange={() => setTopic(t.label)} />
+                  <input type="radio" name="topic" value={t.label} required className="sr-only" checked={topic === t.label} onChange={() => setTopic(t.label)} />
                   <b aria-hidden="true">{t.symbol}</b>
                   <span className="text-sm font-semibold">{t.label}</span>
                   <small>{t.hint}</small>
                 </label>
               ))}
             </div>
+            <Problem id="topic-error" text={errors.topic} />
           </fieldset>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm font-semibold">Name<input className="field mt-1 font-normal" name="name" autoComplete="name" maxLength={100} required value={name} onChange={e => setName(e.target.value)} /></label>
-            <label className="block text-sm font-semibold">Email<input className="field mt-1 font-normal" type="email" name="email" autoComplete="email" maxLength={200} required /></label>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-semibold">Full name<input className="field mt-1 font-normal" name="name" autoComplete="name" maxLength={LIMITS.name} required value={name} onChange={e => setName(e.target.value)} {...invalid('name')} /><Problem id="name-error" text={errors.name} /></label>
+            <label className="block text-sm font-semibold">Email address<input className="field mt-1 font-normal" type="email" name="email" autoComplete="email" maxLength={LIMITS.email} required {...invalid('email')} /><Problem id="email-error" text={errors.email} /></label>
           </div>
 
+          <label className="block text-sm font-semibold">Subject<input className="field mt-1 font-normal" name="subject" maxLength={LIMITS.subject} required {...invalid('subject')} /><Problem id="subject-error" text={errors.subject} /></label>
+
           <label className="block text-sm font-semibold">
-            <span className="flex justify-between">Message<span className="font-normal text-muted" aria-hidden="true">{length} / {LIMIT}</span></span>
-            <textarea className="field mt-1 font-normal" name="message" rows={5} maxLength={LIMIT} required placeholder={chosen?.label === 'Job opportunity' ? 'The role, the company and how to reach you' : 'What do you have in mind?'} onChange={e => setLength(e.target.value.length)} />
+            <span className="flex justify-between">Message<span className="font-normal text-muted" aria-hidden="true">{length} / {LIMITS.message}</span></span>
+            <textarea className="field mt-1 font-normal" name="message" rows={5} maxLength={LIMITS.message} required placeholder={chosen?.label === 'Job opportunity' ? 'The role, the company and how to reach you' : 'What do you have in mind?'} onChange={e => setLength(e.target.value.length)} {...invalid('message')} />
+            <Problem id="message-error" text={errors.message} />
           </label>
 
-          {SITE_KEY && <Turnstile key={attempt} siteKey={SITE_KEY} />}
-          <button type="submit" disabled={sending} className="btn btn-primary w-full disabled:opacity-60">{sending ? 'Sending…' : 'Send message'}</button>
+          {SITE_KEY && <Turnstile key={attempt} siteKey={SITE_KEY} onToken={setToken} />}
+          <button type="submit" disabled={sending || waiting} className="btn btn-primary w-full disabled:opacity-60">{sending ? 'Sending…' : 'Send message'}</button>
+          <p className="text-center text-sm text-muted empty:hidden" role="status">{waiting && !sending ? 'The button unlocks when the security check is done.' : ''}</p>
         </div>
       </form>
     </div>
