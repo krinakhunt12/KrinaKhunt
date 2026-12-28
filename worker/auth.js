@@ -24,7 +24,7 @@ export async function checkLogin(env, email, password) {
 }
 
 /** Signed with the credentials, so changing either one signs every browser out. */
-async function sign(env, text) {
+export async function sign(env, text) {
   const { email, password } = account(env);
   const key = await crypto.subtle.importKey('raw', bytes(`${email}\n${password}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return base64(await crypto.subtle.sign('HMAC', key, bytes(text)));
@@ -49,6 +49,19 @@ export async function signedIn(request, env) {
 export async function endSession(env) {
   await stats(env).endSessions();
   return cookie('', 0);
+}
+
+/** A download link that stops working after five minutes, and after signing out. */
+export async function signedLink(env, days, now = Date.now()) {
+  const expires = now + 5 * 60_000;
+  const signature = await sign(env, `export.${days}.${expires}.${await stats(env).sessionNumber()}`);
+  return `/admin/export?days=${days}&expires=${expires}&signature=${signature}`;
+}
+
+export async function validLink(env, url) {
+  const [days, expires, signature] = ['days', 'expires', 'signature'].map(name => url.searchParams.get(name) ?? '');
+  if (!(Number(expires) > Date.now())) return false;
+  return same(signature, await sign(env, `export.${days}.${expires}.${await stats(env).sessionNumber()}`));
 }
 
 export const visitorKey = async request => base64(await digest(`admin|${request.headers.get('CF-Connecting-IP') ?? ''}`));

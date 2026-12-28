@@ -80,17 +80,22 @@ td,th{padding:.3rem .4rem;text-align:left;font-weight:400}th{color:var(--muted);
 .checks{list-style:none;margin:.75rem 0 0;padding:.1rem 1.1rem}
 .checks li+li{border-top:1px solid var(--line)}.checks li{display:flex;flex-wrap:wrap;gap:.25rem 1rem;justify-content:space-between;padding:.7rem 0}
 .checks .on{color:var(--accent)}.checks .off{color:#f5c26b}
+aside nav a[aria-current]{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
+.scroll{overflow-x:auto}.audit{table-layout:auto;min-width:40rem}.audit td{border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}.audit .off{color:#f5c26b}
+.pager{display:flex;gap:1rem;align-items:center;margin-top:1rem}
+.challenge{min-height:65px}
 
 @media(max-width:52rem){.shell{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;gap:.75rem}aside nav{grid-auto-flow:column;overflow-x:auto}aside nav span{display:none}.account{margin-top:0}main{padding:1rem}}
 `;
 
 const layout = (theme, title, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>${styles(theme)}</style></head><body>${body}</body></html>`;
 
-export const loginPage = (theme, error = '') => layout(theme, 'Sign in', `<div class="login"><form method="post" action="/admin/login">
+export const loginPage = (theme, error = '', siteKey = '') => layout(theme, 'Sign in', `<div class="login"><form method="post" action="/admin/login">
 <div class="brand"><img src="/favicon.svg" alt="" width="44" height="44"><div><h2>Krina's lab</h2><p class="muted">Admin sign in</p></div></div>
 ${error ? `<p class="error" role="alert">${error}</p>` : ''}
 <label>Email<input type="email" name="email" autocomplete="username" maxlength="200" required autofocus></label>
 <label>Password<input type="password" name="password" autocomplete="current-password" maxlength="200" required></label>
+${siteKey ? `<div class="cf-turnstile challenge" data-sitekey="${escape(siteKey)}" data-action="admin_login" data-theme="dark" data-size="flexible"></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ''}
 <button type="submit" class="primary">Sign in</button></form></div>`);
 
 /** Shown until both sign-in values exist. It says which are missing, never what they hold. */
@@ -148,32 +153,50 @@ function list(title, rows, empty = 'Nothing yet.', label = name => name) {
 const themes = active => `<form method="post" action="/admin/theme" class="themes">${PALETTES.map(p => `<button name="palette" value="${p.id}"${p.id === active.id ? ' aria-pressed="true"' : ''} style="background:${p.bg};color:${p.text};border-color:${p.id === active.id ? p.accent : p.line}">
 <img src="/icons/${p.id}/favicon.svg" alt="" width="44" height="44"><span>${p.name}</span><i style="background:${p.accent}"></i><small>${p.id === active.id ? 'In use' : 'Use this'}</small></button>`).join('')}</form>`;
 
-const PARTS = [['Ov', 'overview', 'Overview'], ['Au', 'audience', 'Audience'], ['Ac', 'activity', 'Activity'], ['Co', 'colour', 'Site colour'], ['Se', 'setup', 'Setup']];
+/** One page each. The address is /admin for the first and /admin/<id> for the rest. */
+export const PAGES = [['Ov', 'overview', 'Overview'], ['Au', 'audience', 'Audience'], ['Ac', 'activity', 'Activity'], ['Co', 'colour', 'Site colour'], ['Se', 'setup', 'Setup'], ['Lg', 'audit', 'Audit log']];
+export const AUDIT_SIZE = 25;
+const address = id => (id === 'overview' ? '/admin' : `/admin/${id}`);
 
-export function panel({ theme, email, days, report, checks }) {
-  const sum = (kind, day) => report.daily.filter(r => r.kind === kind && (!day || r.day === day)).reduce((total, r) => total + r.n, 0);
-  const before = kind => report.before.find(r => r.kind === kind)?.n ?? 0;
-  const dates = Array.from({ length: days }, (_, i) => today(days - 1 - i));
+const ranges = (page, days) => `<nav class="ranges" aria-label="Period">${RANGES.map(r => `<a href="${address(page)}?days=${r}"${r === days ? ' aria-current="page"' : ''}>${rangeName(r)}</a>`).join('')}</nav>`;
+const heading = (title, note, extra = '') => `<div class="top"><div><h2>${title}</h2><p class="muted">${note}</p></div>${extra}</div>`;
 
+const when = at => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Kolkata' }).format(at);
+
+function auditTable(rows, total, number_) {
+  if (!rows.length) return '<div class="panel"><p class="muted">Nothing recorded yet.</p></div>';
+  const last = Math.max(1, Math.ceil(total / AUDIT_SIZE));
+  return `<div class="panel scroll"><table class="audit"><tr><th>When (India)</th><th>What</th><th>From</th><th>Details</th></tr>${rows.map(r => `<tr><td>${when(r.at)}</td><td class="${r.failed ? 'off' : ''}">${escape(r.event)}</td><td>${escape(r.who)}</td><td>${escape(r.detail)}</td></tr>`).join('')}</table></div>
+<nav class="pager" aria-label="Audit pages">${number_ > 1 ? `<a class="button" href="/admin/audit?page=${number_ - 1}">Newer</a>` : ''}<span class="muted">Page ${number_} of ${last}</span>${number_ < last ? `<a class="button" href="/admin/audit?page=${number_ + 1}">Older</a>` : ''}</nav>`;
+}
+
+const BODY = {
+  overview({ days, report }) {
+    const sum = (kind, day) => report.daily.filter(r => r.kind === kind && (!day || r.day === day)).reduce((total, r) => total + r.n, 0);
+    const before = kind => report.before.find(r => r.kind === kind)?.n ?? 0;
+    const dates = Array.from({ length: days }, (_, i) => today(days - 1 - i));
+    return `${heading('Overview', `${days === 1 ? dates[0] : `${dates[0]} to ${dates.at(-1)}`}, India time`, ranges('overview', days))}
+<div class="tiles">${[['Vi', 'Visitors', 'visitor'], ['Pv', 'Page views', 'view'], ['Cl', 'Clicks', 'click'], ['Bt', 'Bots', 'bot']].map(([symbol, name, kind]) => tile(symbol, name, sum(kind), before(kind), days)).join('')}</div>
+${graphs(days, dates, sum, report.hours)}`;
+  },
+  audience: ({ days, report }) => `${heading('Audience', 'Who came, and from where.', ranges('audience', days))}
+<div class="grid">${list('Came from', report.referrers, 'No visits from other sites yet.')}${list('Countries', report.countries, 'Nothing yet.', country)}${list('Devices', report.devices)}${list('Bots', report.bots)}</div>`,
+  activity: ({ days, report, exportLink }) => `${heading('Activity', 'What people opened and clicked.', ranges('activity', days))}
+<p><a class="button" href="${escape(exportLink)}">Download CSV</a> <span class="muted">The link works for five minutes.</span></p>
+<div class="grid">${list('Top pages', report.pages)}${list('Most clicked', report.clicks)}${list('Contact form', report.events)}</div>`,
+  colour: ({ theme }) => `${heading('Site colour', 'Every visitor sees the one you choose, with matching icons. It can take half a minute.')}${themes(theme)}`,
+  setup: ({ checks }) => `${heading('Setup', 'Secrets are added in Cloudflare. Their values are never shown here.')}
+<ul class="panel checks">${checks.map(c => `<li><span>${c.name}<br><small class="muted">${c.help}</small></span><span class="${c.ok ? 'on' : 'off'}">${c.ok ? '●' : '○'} ${c.status}</span></li>`).join('')}</ul>`,
+  audit: ({ entries, total, pageNumber, encrypted }) => `${heading('Audit log', `Sign-ins and changes, kept for 90 days.${encrypted ? ' Addresses are stored encrypted.' : ' Add a DATA_KEY secret to record addresses, encrypted.'}`)}${auditTable(entries, total, pageNumber)}`,
+};
+
+export function panel(data) {
+  const { theme, email, page } = data;
   return layout(theme, 'Admin', `<div class="shell">
 <aside>
 <div class="brand"><img src="/favicon.svg" alt="" width="40" height="40"><strong>Krina's lab</strong></div>
-<nav aria-label="Sections">${PARTS.map(([symbol, id, name]) => `<a href="#${id}" title="${name}"><b>${symbol}</b><span>${name}</span></a>`).join('')}</nav>
+<nav aria-label="Sections">${PAGES.map(([symbol, id, name]) => `<a href="${address(id)}" title="${name}"${id === page ? ' aria-current="page"' : ''}><b>${symbol}</b><span>${name}</span></a>`).join('')}</nav>
 <div class="account"><span class="muted">${escape(email)}</span><a class="button" href="/" target="_blank">View site ↗</a><form method="post" action="/admin/logout"><button type="submit">Sign out</button></form></div>
 </aside>
-<main>
-<section id="overview">
-<div class="top"><div><h2>Overview</h2><p class="muted">${days === 1 ? dates[0] : `${dates[0]} to ${dates.at(-1)}`}, India time</p></div>
-<nav class="ranges" aria-label="Period">${RANGES.map(r => `<a href="/admin?days=${r}"${r === days ? ' aria-current="page"' : ''}>${rangeName(r)}</a>`).join('')}</nav></div>
-<div class="tiles">${[['Vi', 'Visitors', 'visitor'], ['Pv', 'Page views', 'view'], ['Cl', 'Clicks', 'click'], ['Bt', 'Bots', 'bot']].map(([symbol, name, kind]) => tile(symbol, name, sum(kind), before(kind), days)).join('')}</div>
-${graphs(days, dates, sum, report.hours)}
-</section>
-<section id="audience" class="part"><h2>Audience</h2><p class="muted">Who came, and from where.</p>
-<div class="grid">${list('Came from', report.referrers, 'No visits from other sites yet.')}${list('Countries', report.countries, 'Nothing yet.', country)}${list('Devices', report.devices)}${list('Bots', report.bots)}</div></section>
-<section id="activity" class="part"><div class="top"><div><h2>Activity</h2><p class="muted">What people opened and clicked.</p></div><a class="button" href="/admin/export?days=${days}">Download CSV</a></div>
-<div class="grid">${list('Top pages', report.pages)}${list('Most clicked', report.clicks)}${list('Contact form', report.events)}</div></section>
-<section id="colour" class="part"><h2>Site colour</h2><p class="muted">Every visitor sees the one you choose, with matching icons. It can take half a minute.</p>${themes(theme)}</section>
-<section id="setup" class="part"><h2>Setup</h2><p class="muted">Secrets are added in Cloudflare. Their values are never shown here.</p>
-<ul class="panel checks">${checks.map(c => `<li><span>${c.name}<br><small class="muted">${c.help}</small></span><span class="${c.ok ? 'on' : 'off'}">${c.ok ? '●' : '○'} ${c.status}</span></li>`).join('')}</ul></section>
-</main></div>`);
+<main>${BODY[page](data)}</main></div>`);
 }

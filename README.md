@@ -31,7 +31,8 @@ npx wrangler secret put ADMIN_EMAIL
 npx wrangler secret put ADMIN_PASSWORD
 ```
 
-A sign-in lasts 8 hours. Five wrong passwords lock that address out for 15 minutes.
+A sign-in lasts 8 hours. Five wrong passwords lock that address out for 15 minutes. Sign-in also needs the Turnstile
+check, and everything done there is in the audit log. See [SECURITY.md](SECURITY.md).
 
 `npm run dev` skips statistics and Turnstile; use `npm run preview` to try them.
 

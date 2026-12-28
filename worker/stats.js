@@ -14,7 +14,8 @@ export class SiteStats extends DurableObject {
       CREATE TABLE IF NOT EXISTS seen (day TEXT, id TEXT, PRIMARY KEY (day, id));
       CREATE TABLE IF NOT EXISTS salt (day TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT);
-      CREATE TABLE IF NOT EXISTS logins (who TEXT, at INTEGER);`);
+      CREATE TABLE IF NOT EXISTS logins (who TEXT, at INTEGER);
+      CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, event TEXT, failed INTEGER, data TEXT);`);
   }
 
   add(day, kind, name) {
@@ -76,6 +77,20 @@ export class SiteStats extends DurableObject {
 
   endSessions() {
     this.sql.exec("INSERT INTO settings VALUES ('session', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", String(this.sessionNumber() + 1));
+  }
+
+  /** 90 days, and failures are capped on their own so a flood of them cannot push out the real history. */
+  addAudit(event, failed, data) {
+    this.sql.exec('INSERT INTO audit (at, event, failed, data) VALUES (?, ?, ?, ?)', Date.now(), event, failed ? 1 : 0, data);
+    this.sql.exec('DELETE FROM audit WHERE at < ?', Date.now() - 90 * 86_400_000);
+    this.sql.exec('DELETE FROM audit WHERE failed = ? AND id NOT IN (SELECT id FROM audit WHERE failed = ? ORDER BY id DESC LIMIT 2000)', failed ? 1 : 0, failed ? 1 : 0);
+  }
+
+  auditPage(page, size) {
+    return {
+      total: this.sql.exec('SELECT COUNT(*) AS n FROM audit').one().n,
+      rows: this.sql.exec('SELECT at, event, failed, data FROM audit ORDER BY id DESC LIMIT ? OFFSET ?', size, (page - 1) * size).toArray(),
+    };
   }
 
   report(days) {

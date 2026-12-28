@@ -2,6 +2,8 @@
 import app from './.open-next/worker.js';
 import { track } from './worker/api.js';
 import { contact } from './worker/contact.ts';
+import { blocked } from './worker/firewall.js';
+import { log } from './worker/log.js';
 import { admin } from './worker/dashboard.js';
 import { stats } from './worker/stats.js';
 import { currentTheme, isThemed, themedAsset, themedPage } from './worker/theme.js';
@@ -20,6 +22,16 @@ const worker = {
       url.hostname = 'krinakhunt.in';
       url.protocol = 'https:';
       return Response.redirect(url.href, 301);
+    }
+
+    const refused = blocked(request);
+    if (refused) {
+      log(request, env, ctx, 'Blocked by firewall', refused);
+      return new Response('Refused.', { status: refused });
+    }
+    const ip = request.headers.get('CF-Connecting-IP');
+    if (ip && env.FIREWALL_LIMITER && !(await env.FIREWALL_LIMITER.limit({ key: ip })).success) {
+      return new Response('Too many requests.', { status: 429, headers: { 'Retry-After': '60' } });
     }
 
     if (url.pathname === '/api/track') return track(request, env, ctx);

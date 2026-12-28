@@ -55,7 +55,7 @@ Response headers come from three places:
 
 - pages: `next.config.ts` (any new third-party origin must be added to the CSP there)
 - files in `public/`: `public/_headers`
-- `/admin`: `worker/dashboard.js`, whose CSP forbids all scripts, so the panel (`worker/views.js`) is server-rendered HTML with forms and inline SVG
+- `/admin`: `worker/dashboard.js`, whose CSP forbids all scripts (the sign-in page allows only Turnstile), so the panel (`worker/views.js`) is server-rendered HTML with forms and inline SVG, one page per section
 
 ### Environment values
 
@@ -64,4 +64,4 @@ Response headers come from three places:
 - The Turnstile site key falls back to `src/data/turnstile.json`; it is public by design.
 - `src/lib/contact.ts` holds the form rules used by both the page and the Worker. Without the Turnstile secret, `DESTINATION_EMAIL` or the email binding, `/api/contact` returns 503 and sends nothing.
 
-`EMAIL-SETUP.md` (contact form, Email Routing, Turnstile), `MONITORING-SETUP.md` (Datadog, SonarQube) and `SEO-SETUP.md` (search consoles, AI bot rules) cover external setup.
+`EMAIL-SETUP.md` (contact form, Email Routing, Turnstile), `SECURITY.md` (firewall, audit log, Cloudflare Access), `MONITORING-SETUP.md` (Datadog, SonarQube) and `SEO-SETUP.md` (search consoles, AI bot rules) cover external setup.

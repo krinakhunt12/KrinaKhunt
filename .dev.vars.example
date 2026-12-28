@@ -15,3 +15,9 @@ ALLOWED_ORIGIN=http://localhost:8787
 # /admin panel. Choose your own password; never use the demo one on the live site.
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=demo-password-change-me
+
+# Encrypts addresses in the audit log. Any long random text.
+DATA_KEY=demo-data-key-change-me
+
+# Turnstile on the sign-in page, with the test secret above
+TURNSTILE_SITE_KEY=1x00000000000000000000AA

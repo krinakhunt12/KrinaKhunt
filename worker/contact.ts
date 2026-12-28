@@ -2,8 +2,8 @@
 import { TURNSTILE_ACTION, cleanLine, validateContact, type ContactErrors } from '../src/lib/contact.ts';
 import { contactEmail, type Palette } from './email.ts';
 import { log } from './log.js';
+import { verifyTurnstile } from './turnstile.ts';
 
-const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 // Room for a 5000-character message in any language, and nothing much bigger.
 const MAX_BYTES = 32 * 1024;
 
@@ -23,7 +23,6 @@ export type ContactEnv = {
 
 type Context = { waitUntil(promise: Promise<unknown>): void };
 type Site = { palette: () => Promise<Palette>; blocked: () => Promise<unknown> };
-type Verdict = { success?: boolean; hostname?: string; action?: string; 'error-codes'?: string[]; metadata?: { result_with_testing_key?: boolean } };
 
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Strict-Transport-Security': 'max-age=63072000' };
 
@@ -108,24 +107,12 @@ export async function contact(request: Request, env: ContactEnv, ctx: Context, s
     const token = typeof body.token === 'string' ? body.token : '';
     if (!token || token.length > 2048) return refuse(400, 'VERIFICATION', 'Complete the security check, then send again.');
 
-    const verdict: Verdict | null = await fetch(SITEVERIFY, {
-      method: 'POST',
-      body: new URLSearchParams({ secret, response: token, remoteip: ip }),
-      signal: AbortSignal.timeout(10_000),
-    }).then(r => (r.ok ? (r.json() as Promise<Verdict>) : null)).catch(() => null);
-    if (!verdict) {
+    const hosts = allowed.map(o => URL.parse(o)?.hostname);
+    const reason = await verifyTurnstile({ secret, token, ip, url, hosts, action: TURNSTILE_ACTION });
+    if (reason === null) {
       note('Turnstile unreachable', 503, 'error');
       return fail(503, 'VERIFICATION_UNAVAILABLE', 'The security check could not be completed. Please try again.');
     }
-
-    // Cloudflare's test keys answer for "example.com" with no action. Allowed only when running on this computer.
-    const testing = verdict.metadata?.result_with_testing_key === true && ['localhost', '127.0.0.1'].includes(url.hostname);
-    const hosts = allowed.map(o => URL.parse(o)?.hostname);
-    const reason = !verdict.success
-      ? (verdict['error-codes'] ?? ['refused']).join(', ')
-      : testing ? ''
-        : !hosts.includes(verdict.hostname) ? 'wrong hostname'
-          : verdict.action !== TURNSTILE_ACTION ? 'wrong action' : '';
     if (reason) {
       note(`Turnstile failed: ${reason}`, 403);
       ctx.waitUntil(site.blocked().catch(() => {}));

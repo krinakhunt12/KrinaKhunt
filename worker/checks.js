@@ -25,4 +25,12 @@ async function datadog(env) {
     : { name, ok, status: 'Key rejected', help: `${site} did not accept the key. Check the key and DATADOG_SITE.` };
 }
 
-export const checks = env => Promise.all([botCheck(env), datadog(env)]);
+const auditKey = env => (env.DATA_KEY
+  ? { name: 'Audit log encryption', ok: true, status: 'On', help: 'Addresses in the audit log are stored encrypted.' }
+  : { name: 'Audit log encryption', ok: false, status: 'Not added', help: 'Add DATA_KEY as a Secret. Without it, no addresses are recorded.' });
+
+const access = env => (env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD
+  ? { name: 'Cloudflare Access', ok: true, status: 'On', help: 'Every admin request must come through Access.' }
+  : { name: 'Cloudflare Access', ok: false, status: 'Not set up', help: 'A second lock in front of this panel. See SECURITY.md.' });
+
+export const checks = env => Promise.all([botCheck(env), auditKey(env), access(env), datadog(env)]);

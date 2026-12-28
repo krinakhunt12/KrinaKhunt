@@ -1,47 +1,105 @@
 // The private /admin panel: who may see it and what each address does. The HTML is in views.js.
-import { account, checkLogin, endSession, signedIn, startSession, visitorKey } from './auth.js';
+import turnstile from '../src/data/turnstile.json';
+import { accessAllowed } from './access.js';
+import { account, checkLogin, endSession, signedIn, signedLink, startSession, validLink, visitorKey } from './auth.js';
 import { log } from './log.js';
+import { decrypt, encrypt } from './secure.js';
 import { stats } from './stats.js';
 import { checks } from './checks.js';
 import { currentTheme, forgetTheme, paletteById } from './theme.js';
-import { RANGES, loginPage, panel, setupPage } from './views.js';
+import { verifyTurnstile } from './turnstile.ts';
+import { AUDIT_SIZE, PAGES, RANGES, loginPage, panel, setupPage } from './views.js';
 
 const HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
-  'Cache-Control': 'no-store',
+  // no-transform stops Cloudflare adding its analytics script, which the policy below would only block.
+  'Cache-Control': 'no-store, no-transform',
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  'X-Frame-Options': 'DENY',
   'X-Robots-Tag': 'noindex, nofollow',
   'X-Content-Type-Options': 'nosniff',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   // Not "no-referrer", which would also blank the Origin header that the forms are checked by.
   'Referrer-Policy': 'same-origin',
   'Strict-Transport-Security': 'max-age=63072000',
 };
+// The only page that runs a script, and only Cloudflare's security check.
+const LOGIN_CSP = `${HEADERS['Content-Security-Policy']}; script-src https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com`;
 
-const redirect = cookie => new Response(null, { status: 303, headers: { Location: '/admin', 'Cache-Control': 'no-store', ...(cookie && { 'Set-Cookie': cookie }) } });
+/** One wording for every failed sign-in, so nothing tells an attacker which part was wrong. The audit log has the reason. */
+const FAILED = 'Sign-in failed. Check your details and try again.';
+
+const redirect = (cookie, to = '/admin') => new Response(null, { status: 303, headers: { Location: to, 'Cache-Control': 'no-store', ...(cookie && { 'Set-Cookie': cookie }) } });
+
+const turnstileSecret = env => env.TURNSTILE_SECRET_KEY || env.NEXT_PUBLIC_TURNSTILE_SECRET_KEY;
+
+async function signInPage(env, error = '', status = 200) {
+  const siteKey = turnstileSecret(env) ? env.TURNSTILE_SITE_KEY || turnstile.siteKey : '';
+  return new Response(loginPage(await currentTheme(env), error, siteKey), { status, headers: { ...HEADERS, 'Content-Security-Policy': LOGIN_CSP } });
+}
+
+/** Writes to the audit log after the reply. Addresses are only ever stored encrypted. */
+function audit(request, env, ctx, event, detail = '', failed = false) {
+  const write = async () => {
+    const data = env.DATA_KEY
+      ? await encrypt(env.DATA_KEY, {
+        who: `${request.headers.get('CF-Connecting-IP') ?? 'unknown'} (${request.cf?.country ?? '??'})`,
+        detail: [detail, (request.headers.get('User-Agent') ?? '').slice(0, 120)].filter(Boolean).join(' · '),
+      })
+      : JSON.stringify({ who: request.cf?.country ?? '', detail });
+    await stats(env).addAudit(event, failed, data);
+  };
+  ctx.waitUntil(write().catch(() => log(request, env, ctx, 'Audit write failed', 500, 'error')));
+}
+
+async function auditEntries(env, number) {
+  const { rows, total } = await stats(env).auditPage(number, AUDIT_SIZE);
+  const entries = await Promise.all(rows.map(async row => {
+    const sealed = row.data.startsWith('v1.');
+    const data = sealed ? env.DATA_KEY && await decrypt(env.DATA_KEY, row.data) : JSON.parse(row.data);
+    return { at: row.at, event: row.event, failed: row.failed, who: data?.who ?? '', detail: data ? data.detail ?? '' : 'Cannot be read with the current DATA_KEY' };
+  }));
+  return { entries, total };
+}
 
 /** A form posted by one of this panel's own pages, and nothing else. */
 async function form(request, url) {
   const length = Number(request.headers.get('Content-Length'));
-  if (request.method !== 'POST' || request.headers.get('Origin') !== url.origin || !(length >= 0 && length <= 2048)) return null;
+  // Room for a Turnstile token, which is up to 2048 characters.
+  if (request.method !== 'POST' || request.headers.get('Origin') !== url.origin || !(length >= 0 && length <= 8192)) return null;
   return request.formData().catch(() => new FormData());
 }
 
-async function login(request, env, ctx, data) {
-  const theme = await currentTheme(env);
-  const refuse = (message, status) => new Response(loginPage(theme, message), { status, headers: HEADERS });
+async function login(request, env, ctx, url, data) {
+  const refuse = reason => {
+    log(request, env, ctx, `Admin login failed: ${reason}`, 401);
+    return signInPage(env, FAILED, 401);
+  };
   const who = await visitorKey(request);
+  // Not written to the audit log: a flood would be nothing but these.
   const limited = env.LOGIN_LIMITER && !(await env.LOGIN_LIMITER.limit({ key: `login:${who}` })).success;
-  if (limited || (await stats(env).lockedOut(who))) {
-    log(request, env, ctx, 'Admin login rate limited', 429);
-    return refuse('Too many attempts. Try again in 15 minutes.', 429);
+  if (limited) return refuse('rate limited');
+
+  const failed = reason => {
+    audit(request, env, ctx, 'Sign-in failed', reason, true);
+    return refuse(reason);
+  };
+  if (await stats(env).lockedOut(who)) return failed('locked out');
+  const secret = turnstileSecret(env);
+  if (secret) {
+    const reason = await verifyTurnstile({ secret, token: String(data.get('cf-turnstile-response') ?? ''), ip: request.headers.get('CF-Connecting-IP') ?? '', url, hosts: [url.hostname], action: 'admin_login' });
+    // Refused when Cloudflare cannot be asked, too: better closed than open.
+    if (reason !== '') return failed(`security check: ${reason ?? 'unreachable'}`);
   }
   if (!(await checkLogin(env, String(data.get('email') ?? ''), String(data.get('password') ?? '')))) {
     await stats(env).failedLogin(who);
-    log(request, env, ctx, 'Admin login failed', 401);
-    return refuse('Wrong email or password.', 401);
+    return failed('wrong email or password');
   }
   await stats(env).clearLogins(who);
   log(request, env, ctx, 'Admin signed in', 303, 'info');
+  audit(request, env, ctx, 'Signed in');
   return redirect(await startSession(env));
 }
 
@@ -60,6 +118,10 @@ function csv(report, days) {
 }
 
 export async function admin(request, env, ctx) {
+  if (!(await accessAllowed(request, env))) {
+    log(request, env, ctx, 'Admin blocked: no valid Cloudflare Access token', 403);
+    return new Response('Refused.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  }
   if (!account(env)) {
     const values = [
       { symbol: 'Em', name: 'ADMIN_EMAIL', set: Boolean(env.ADMIN_EMAIL?.trim()) },
@@ -72,32 +134,49 @@ export async function admin(request, env, ctx) {
   const asked = Number(url.searchParams.get('days'));
   const days = RANGES.includes(asked) ? asked : 7;
 
-  if (url.pathname === '/admin/export') {
-    if (!(await signedIn(request, env))) return redirect();
-    return csv(await stats(env).report(days), days);
-  }
-
-  if (url.pathname !== '/admin') {
+  if (request.method === 'POST') {
     const data = await form(request, url);
+    if (url.pathname === '/admin/login') return data ? login(request, env, ctx, url, data) : signInPage(env, FAILED, 401);
     if (!data) {
       log(request, env, ctx, 'Admin request refused', 403);
+      audit(request, env, ctx, 'Request refused', url.pathname.slice(0, 80), true);
       return new Response('Refused.', { status: 403 });
     }
-    if (url.pathname === '/admin/login') return login(request, env, ctx, data);
     if (!(await signedIn(request, env))) return redirect();
-    if (url.pathname === '/admin/logout') return redirect(await endSession(env));
+    if (url.pathname === '/admin/logout') {
+      audit(request, env, ctx, 'Signed out');
+      return redirect(await endSession(env));
+    }
     if (url.pathname === '/admin/theme') {
       const palette = paletteById(data.get('palette'));
       if (!palette) return new Response('No such theme.', { status: 400 });
       await stats(env).setPalette(palette.id);
       forgetTheme();
-      return redirect();
+      audit(request, env, ctx, 'Site colour changed', palette.name);
+      return redirect(undefined, '/admin/colour');
     }
     return new Response('Not found.', { status: 404 });
   }
 
-  const theme = await currentTheme(env);
-  if (!(await signedIn(request, env))) return new Response(loginPage(theme), { headers: HEADERS });
+  if (!(await signedIn(request, env))) return url.pathname === '/admin' ? signInPage(env) : redirect();
 
-  return new Response(panel({ theme, email: account(env).email, days, report: await stats(env).report(days), checks: await checks(env) }), { headers: HEADERS });
+  if (url.pathname === '/admin/export') {
+    if (!(await validLink(env, url))) return new Response('This link has expired. Open Activity and download again.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
+    audit(request, env, ctx, 'Statistics downloaded', `${days} days`);
+    return csv(await stats(env).report(days), days);
+  }
+
+  const page = url.pathname === '/admin' ? 'overview' : PAGES.find(([, id]) => id !== 'overview' && url.pathname === `/admin/${id}`)?.[1];
+  if (!page) return new Response('Not found.', { status: 404 });
+
+  const data = { page, days, theme: await currentTheme(env), email: account(env).email };
+  if (['overview', 'audience', 'activity'].includes(page)) data.report = await stats(env).report(days);
+  if (page === 'activity') data.exportLink = await signedLink(env, days);
+  if (page === 'setup') data.checks = await checks(env);
+  if (page === 'audit') {
+    data.pageNumber = Math.max(1, Math.min(1000, Math.floor(Number(url.searchParams.get('page'))) || 1));
+    data.encrypted = Boolean(env.DATA_KEY);
+    Object.assign(data, await auditEntries(env, data.pageNumber));
+  }
+  return new Response(panel(data), { headers: HEADERS });
 }
