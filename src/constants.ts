@@ -2,6 +2,66 @@ import type { Project } from './types';
 
 export const PROJECTS: Project[] = [
   {
+    id: 15,
+    title: "Aurel Estates",
+    description: "Aurel Estates is a concept luxury real estate website with an editorial design. It presents a private portfolio of exceptional residences with a full-screen property showcase, collections, a brand story, a journal, saved properties and private viewing requests, built with Next.js and Tailwind CSS.",
+    image: "/Projects/aurel-estates.webp",
+    tech: ["Next.js", "Tailwind CSS"],
+    category: "frontend",
+    liveUrl: "https://aurel-estates.krinakhunt.in/",
+    githubUrl: "https://github.com/krinakhunt12"
+  },
+  {
+    id: 12,
+    title: "NOIRÉ",
+    description: "NOIRÉ is a concept luxury fragrance storefront with a dark, cinematic design. It presents perfume collections and gift sets with scroll-driven animation, a scent finder, a journal, search, a wishlist and a shopping bag, built with Next.js, Tailwind CSS, Framer Motion, GSAP and Lenis.",
+    image: "/Projects/noire.webp",
+    tech: ["Next.js", "Tailwind CSS", "Framer Motion", "GSAP", "Lenis"],
+    category: "frontend",
+    liveUrl: "https://noire.krinakhunt.in/",
+    githubUrl: "https://github.com/krinakhunt12"
+  },
+  {
+    id: 11,
+    title: "AEROVEX",
+    description: "AEROVEX is an interactive concept drone showcase and storefront. It presents a three-drone fleet (Air X1, Pro X2, and Ultra X3) with an interactive hero scene, a flight simulator, side-by-side spec comparison, product pages, accessories, search, and a demo shopping bag—built with React, Tailwind CSS, Framer Motion, GSAP, and Lenis.",
+    image: "/Projects/aerovex.webp",
+    tech: ["React.js", "Tailwind CSS", "Framer Motion", "GSAP", "Lenis", "Zustand"],
+    category: "frontend",
+    liveUrl: "https://aerovex.krinakhunt.in/",
+    githubUrl: "https://github.com/krinakhunt12"
+  },
+  {
+    id: 13,
+    title: "VERDÉA",
+    description: "VERDÉA is a demonstration botanical skincare storefront. It covers a product shop, ingredient stories, a guided skin ritual and a journal, with a wishlist, shopping bag and smooth scroll animation, built with React, Tailwind CSS, Framer Motion, GSAP, Lenis and Swiper.",
+    image: "/Projects/verdea.webp",
+    tech: ["React.js", "Tailwind CSS", "Framer Motion", "GSAP", "Lenis", "Swiper"],
+    category: "frontend",
+    liveUrl: "https://verdea.krinakhunt.in/",
+    githubUrl: "https://github.com/krinakhunt12"
+  },
+  {
+    id: 16,
+    title: "Mossleaf",
+    description: "Mossleaf is a storefront for small-batch, plant-based handmade soaps. It presents featured soaps in a sliding hero, a shop with search, a wishlist and a cart, about and contact pages, and notes free shipping and cash on delivery, built with Next.js and Tailwind CSS.",
+    image: "/Projects/mossleaf.webp",
+    tech: ["Next.js", "Tailwind CSS"],
+    category: "frontend",
+    liveUrl: "https://mossleaf.krinakhunt.in/",
+    githubUrl: "https://github.com/krinakhunt12"
+  },
+  {
+    id: 14,
+    title: "TerraSense",
+    description: "TerraSense is an interactive precision agriculture showcase. It visualises smarter irrigation, soil health and farm monitoring with simulated telemetry, a crop explorer, a smart farm view and analytics, built with React, Tailwind CSS and GSAP. The readings are demo data, not live devices.",
+    image: "/Projects/terrasense.webp",
+    tech: ["React.js", "Tailwind CSS", "GSAP"],
+    category: "frontend",
+    liveUrl: "https://terrasense.krinakhunt.in/",
+    githubUrl: "https://github.com/krinakhunt12"
+  },
+  {
     id: 1,
     title: "Luxeva",
     description: "Luxeva is a premium fashion e-commerce platform built with React and Node.js, offering a seamless shopping experience with advanced features like product filtering, wishlist management, and secure payments.",

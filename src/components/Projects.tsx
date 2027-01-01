@@ -16,14 +16,14 @@ const FILTERS: { id: 'all' | Project['category']; label: string }[] = [
 ];
 
 /** One project: the whole screenshot on one side, its details on the other. */
-const Tour = ({ project, index, total }: { project: Project; index: number; total: number }) => {
+const Tour = ({ project, index, total, eager }: { project: Project; index: number; total: number; eager: boolean }) => {
   const elements = project.tech.map(t => ({ t, e: elementForTech(t) }));
 
   return (
     <article className="tour panel" data-flip={index % 2 === 1}>
       {/* 16:10, the shape of the screenshots, so nothing is cut off */}
       <a href={project.liveUrl} target="_blank" rel="noopener noreferrer" className="tour-photo" tabIndex={-1} aria-hidden="true">
-        <Image src={project.image} alt="" fill quality={90} sizes="(max-width: 1024px) 100vw, 640px" className="object-contain" />
+        <Image src={project.image} alt="" fill quality={90} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'auto'} sizes="(max-width: 1024px) 100vw, 640px" className="object-contain" />
       </a>
 
       <div className="tour-info">
@@ -75,7 +75,7 @@ const Projects = ({ limit }: { limit?: number }) => {
         </div>
       )}
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5">
-        {visible.map((p, i) => <Tour key={p.id} project={p} index={i} total={visible.length} />)}
+        {visible.map((p, i) => <Tour key={p.id} project={p} index={i} total={visible.length} eager={!limit && i === 0} />)}
       </div>
     </>
   );

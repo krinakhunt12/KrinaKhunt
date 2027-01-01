@@ -1,6 +1,6 @@
 import type { Project } from '@/types';
 
-export const slugOf = (project: Project) => project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const slugOf = (project: Project) => project.title.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export const projectPath = (project: Project) => `/projects/${slugOf(project)}`;
 
